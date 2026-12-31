@@ -195,6 +195,16 @@ class ImageBudgetTest(unittest.TestCase):
         decode.assert_not_called()
         preprocess.assert_not_called()
 
+    def test_empty_rapidocr_result_returns_no_text(self):
+        with patch("docreader.parser.image_preprocess._engine") as engine:
+            result = engine.return_value.return_value
+            result.boxes = result.scores = None
+            response = process_image(self.image((200, 200)), PreprocessLimits())
+        self.assertEqual(response.status, "no_text")
+        self.assertTrue(response.fallback_needed)
+        self.assertEqual(response.n_boxes, 0)
+        self.assertFalse(response.image)
+
     def test_crop_keeps_original_resolution_when_under_the_output_cap(self):
         # A 4000x4000 page whose only content is a 500x500 block: detect on a
         # 2000 probe, but crop the original, so the block stays 500x500.
