@@ -1,0 +1,14 @@
+syntax = "proto3";
+package docreader;
+
+// Private worker reply, exchanged over a local socket pair.
+message PreprocessImageResponse {
+  bytes image = 1;
+  bool fallback_needed = 2;
+  float theta = 3;
+  float residual = 4;
+  bool flip = 5;
+  int32 n_boxes = 6;
+  int32 n_kept = 7;
+  string status = 8;
+}

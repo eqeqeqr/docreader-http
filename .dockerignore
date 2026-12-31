@@ -1,0 +1,13 @@
+*
+!pyproject.toml
+!uv.lock
+!.python-version
+!main.py
+!LICENSE
+!app/
+!scripts/
+!docreader/
+**/__pycache__/
+**/*.pyc
+**/.venv/
+**/.env
