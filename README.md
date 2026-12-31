@@ -15,8 +15,16 @@ uv run python main.py
 
 - 已有 Python 但缺少 uv：执行 `python scripts/install_dependencies.py`（Linux 可用 `python3`）。若系统禁止用户级 pip 安装，请先[安装 uv](https://docs.astral.sh/uv/getting-started/installation/)。
 - 安装器通过 `uv sync --locked` 准备 Python 3.11 环境，发现或安装本地工具及 WebKit，然后跑真实样本。可以重复执行。安装完成后，日常启动只需第二条命令。离线可用 `uv run --no-sync python main.py`。
-- 默认地址 `http://127.0.0.1:8000`，以启动日志或 `.env` 里的 `DOCREADER_PORT` 为准。浏览器访问 `/health`、`/docs`；OpenAPI 为 `/openapi.json`。
-- 首次安装或启动会在项目根目录 `.env` 生成 `DOCREADER_API_KEY`。在 Swagger 的 **Authorize** 中只粘贴密钥值；代码请求使用 `Authorization: Bearer <密钥>`。系统环境变量优先于 `.env`。
+
+### 在 Swagger UI 中测试接口
+
+启动服务后，在浏览器打开 **[http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)**。如果使用其他地址或端口，在实际服务地址后加 `/docs`。
+
+1. 点击右上角 **Authorize**，粘贴项目根目录 `.env` 中的 `DOCREADER_API_KEY` 值（不加 `Bearer` 前缀），再点击 **Authorize** → **Close**。默认首次安装或启动时会生成密钥；若已设置同名系统环境变量，请使用环境变量中的值。
+2. 展开要测试的接口，点击 **Try it out**：
+   - **解析文件**：选择 `POST /api/v1/parse/file`，在 `file` 中上传文件，可直接使用仓库里的 [图文表格测试.pdf](docreader/testdata/图文表格测试.pdf)。
+   - **解析网页**：选择 `POST /api/v1/parse/url`，将请求体中的 `url` 改为要解析的网页地址。
+3. 首次测试保留默认参数，点击 **Execute**，在 **Response body** 中查看 `data.markdown`、`data.images` 和 `data.source_blocks`。
 
 ### 自检
 
@@ -29,66 +37,9 @@ uv run --no-sync python scripts/check_dependencies.py --strict
 
 启动时只做轻量检查。`GET /health` 返回 `{"status":"ok"}` 或 `{"status":"degraded"}`。`degraded` 表示发现局部依赖缺失，可用 `GET /api/v1/engines` 查看 `limitations`。轻量检查不能代替严格验收；核心环境无法初始化时服务停止启动。
 
-## 调用示例
-
-以下 Python 示例可在项目根目录用 `uv run python` 执行。先启动服务，然后用另一个终端运行：
-
-```python
-import os
-from pathlib import Path
-import requests
-from dotenv import load_dotenv
-
-load_dotenv(".env")
-base = "http://127.0.0.1:" + os.getenv("DOCREADER_PORT", "8000")
-client = requests.Session()
-client.headers["Authorization"] = "Bearer " + os.environ["DOCREADER_API_KEY"]
-
-def parse(path, **query):
-    with Path(path).open("rb") as file:
-        response = client.post(base + "/api/v1/parse/file", params=query,
-                               files={"file": file}, timeout=320)
-    response.raise_for_status()
-    return response
-
-sample = "docreader/tests/fixtures/text.doc"  # 也可换成自己的 PDF 等文件
-data = parse(sample, include_images=True).json()["data"]
-print(data["markdown"][:300], data["warnings"])
-for block in data["source_blocks"]:
-    print(data["markdown"][block["start"]:block["end"]], block["locator"])
-
-Path("result.zip").write_bytes(parse(sample, format="zip").content)
-
-page = client.post(base + "/api/v1/parse/url",
-                   json={"url": "https://example.com/"}, timeout=90)
-page.raise_for_status()
-print(page.json()["data"]["markdown"][:200])
-```
-
-小文件可用标准库检查 Multipart 各段。下面的示例沿用上面的 `parse` 和 `sample`，会将整个响应读入内存；大文件请使用支持 `multipart/mixed` 的增量解析器，逐张消费图片。
-
-```python
-import json
-from email import policy
-from email.parser import BytesParser
-from urllib.parse import unquote
-
-response = parse(sample, format="multipart")
-header = f"Content-Type: {response.headers['Content-Type']}\r\n\r\n".encode()
-message = BytesParser(policy=policy.default).parsebytes(header + response.content)
-first, *images, last = message.iter_parts()
-meta = json.loads(first.get_payload(decode=True))
-end = json.loads(last.get_payload(decode=True))
-if (message.defects or end.get("type") != "complete" or not end.get("success")
-        or end["image_count"] != len(images)):
-    raise ValueError("图片流不完整")
-for image in images:
-    print(unquote(image["X-Original-Ref"]), len(image.get_payload(decode=True)))
-```
-
 ## 接口
 
-`/api/v1/*` 默认需要 Bearer 认证。`X-Request-ID` 可选，响应头回传；未传或格式无效时自动生成。普通 JSON 成功体为 `{"code":0,"message":"success","request_id":"...","data":{...}}`。失败时 `code` 为 HTTP 状态码，`data` 为 `null`。
+完整接口文档见 `/docs`，OpenAPI 规范见 `/openapi.json`。`/api/v1/*` 默认需要 Bearer 认证。`X-Request-ID` 可选，响应头回传；未传或格式无效时自动生成。普通 JSON 成功体为 `{"code":0,"message":"success","request_id":"...","data":{...}}`。失败时 `code` 为 HTTP 状态码，`data` 为 `null`。
 
 | 方法与路径 | 输入 / 结果 |
 |---|---|
